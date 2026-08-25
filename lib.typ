@@ -792,10 +792,12 @@
 // ── 封面 ─────────────────────────────────────────────────────
 #let cover(
   company: "",
+  doc-type: "产品规格书",
   product: "",
   subtitle: "",
   doc-no: "",
   hw-version: "",
+  hw-label: "硬件版本",
   doc-version: "",
   date: "",
   summary: "",
@@ -813,7 +815,7 @@
     columns: (1fr, auto),
     align: horizon,
     text(size: 9pt, weight: "medium", fill: ink)[#company],
-    text(size: 9pt, weight: "medium", fill: ink)[产品规格书],
+    text(size: 9pt, weight: "medium", fill: ink)[#doc-type],
   )
   #v(8pt)
   #block(width: 100%, height: 1.2pt, fill: ink)
@@ -859,23 +861,26 @@
 
   // 文档元数据 — 各栏按自身宽度排列，中间以 1fr 撑开：间距相等且两端贴齐版心。
   // 等宽列会让末栏内容短时右侧空出一块，故不用 meta-cols。
+  // 值为空的栏目自动省略，各产品按需填写即可
   #let meta-items = (
     ("文档编号", doc-no),
-    ("硬件版本", hw-version),
+    (hw-label, hw-version),
     ("文档版本", doc-version),
     ("发布日期", date),
-  )
+  ).filter(it => it.at(1) != none and it.at(1) != "")
   #let meta-cell(k, val) = stack(
     spacing: 0.26cm,
     text(size: 7.5pt, fill: faint, tracking: 0.08em)[#k],
     text(font: mono, size: 9.5pt, weight: "medium", fill: ink)[#val],
   )
-  #hairline()
-  #v(0.5cm)
-  #grid(
-    columns: (auto, 1fr) * (meta-items.len() - 1) + (auto,),
-    ..meta-items.map(it => meta-cell(it.at(0), it.at(1))).intersperse([]),
-  )
+  #if meta-items.len() > 0 {
+    hairline()
+    v(0.5cm)
+    grid(
+      columns: (auto, 1fr) * (meta-items.len() - 1) + (auto,),
+      ..meta-items.map(it => meta-cell(it.at(0), it.at(1))).intersperse([]),
+    )
+  }
 ]
 
 // ── 文档信息条 — 与封面参数区同风格 ───────────────────────────
@@ -907,6 +912,7 @@
 // ── 正文样式 ─────────────────────────────────────────────────
 #let setup-clean(
   company: "",
+  doc-type: "产品规格书",
   product: "",
   version: "",
   body,
@@ -926,7 +932,7 @@
         #set text(size: 8pt, fill: faint)
         #grid(
           columns: (1fr, auto),
-          [#product 产品规格书], [#version],
+          [#product #doc-type], [#version],
         )
         #v(5pt)
         #hairline()

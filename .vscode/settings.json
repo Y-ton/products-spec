@@ -5,6 +5,5 @@
   "tinymist.preview.scrollSync": "onSelectionChange",
   "tinymist.exportPdf": "never",
   "tinymist.previewFeature": "enable",
-  "tinymist.previewer": "myriad-dreamin.tinymist",
-  "editor.codeLens": false
+  "tinymist.previewer": "myriad-dreamin.tinymist"
 }

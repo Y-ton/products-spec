@@ -189,10 +189,10 @@
   [2], [ETH_RXD4-], [I], [IEEE 802.3], [以太网口 RXD4-],
   [3], [ETH_TXD4+], [O], [IEEE 802.3], [以太网口 TXD4+],
   [4], [ETH_TXD4-], [O], [IEEE 802.3], [以太网口 TXD4-],
-  [1], [ETH_RXD0+], [I], [IEEE 802.3], [以太网口 RXD0+],
-  [2], [ETH_RXD0-], [I], [IEEE 802.3], [以太网口 RXD0-],
-  [3], [ETH_TXD0+], [O], [IEEE 802.3], [以太网口 TXD0+],
-  [4], [ETH_TXD0-], [O], [IEEE 802.3], [以太网口 TXD0-],
+  [5], [ETH_RXD0+], [I], [IEEE 802.3], [以太网口 RXD0+],
+  [6], [ETH_RXD0-], [I], [IEEE 802.3], [以太网口 RXD0-],
+  [7], [ETH_TXD0+], [O], [IEEE 802.3], [以太网口 TXD0+],
+  [8], [ETH_TXD0-], [O], [IEEE 802.3], [以太网口 TXD0-],
 )
 
 #conn-section(
