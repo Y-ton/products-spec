@@ -10,6 +10,7 @@
 #let DOC_NO  = "SHT1MB/UB-Firmware-Compile-Guide"
 #let FW_VER  = "SW V1.0"
 #let DOC_VER = "Rev A"
+#let COMPILE_FLOW_IMAGE = none
 
 #cover(
   company: COMPANY,
@@ -193,10 +194,13 @@
   [`*.img`], [整包镜像],
 )
 
-#figure(
-  ph("编译流程示意图 — 源码配置 → 编译 → 镜像校验 → 烧录验证", h: 180pt),
-  caption: [编译流程示意图],
-)
+#if COMPILE_FLOW_IMAGE != none {
+  plate-fig(
+    COMPILE_FLOW_IMAGE,
+    [编译流程示意图],
+    max-height: 180pt,
+  )
+}
 
 #pagebreak()
 
