@@ -1,6 +1,6 @@
 // ============================================================
 // SHT1MB/UB EFirmware Compile Guide（转换版）
-// 编译：typst compile specs/ERS-Firmware-Compile-Guide-20210926/ERS-Firmware-Compile-Guide-20210926.typ
+// 编译：typst compile specs/SHT1MB/UB-Firmware-Compile-Guide-20210926/SHT1MB/UB-Firmware-Compile-Guide-20210926.typ
 // ============================================================
 #import "../../lib.typ": *
 
