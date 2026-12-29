@@ -1,29 +1,37 @@
 // ============================================================
-// SHT1MB/UB EFirmware Compile Guide（转换版）
-// 编译：typst compile specs/SHT1MB/UB-Firmware-Compile-Guide-20210926/SHT1MB/UB-Firmware-Compile-Guide-20210926.typ
+// SHT1MB / SHT1UB 固件编译指南
+// 编译：typst compile --root . --font-path fonts \
+//   specs/SHT1UB&MB-Firmware-Compile-Guide/SHT1UB-MB-Firmware-Compile-Guide-20210926.typ
 // ============================================================
 #import "../../lib.typ": *
 
 #let COMPANY = "无锡星汉电子技术有限公司"
-#let PRODUCT = "SHT1MB/UB"
+#let PRODUCT = "SHT1MB / SHT1UB"
 #let DOC_TYPE = "固件编译指南"
 #let DOC_NO  = "SHT1MB/UB-Firmware-Compile-Guide"
-#let FW_VER  = "SW V1.0"
-#let DOC_VER = "Rev A"
-#let COMPILE_FLOW_IMAGE = none
+#let FW_VER  = "OpenWrt r46550"
+#let DOC_VER = "Rev 1.4"
+#let ASSET   = "/specs/SHT1UB&MB-Firmware-Compile-Guide/assets/"
+#let shot(file, caption, max-height: 168pt) = plate-fig(
+  ASSET + file,
+  caption,
+  max-height: max-height,
+)
+#let cmd(body) = raw(block: true, lang: "bash", body)
 
 #cover(
   company: COMPANY,
   doc-type: DOC_TYPE,
   product: PRODUCT,
-  subtitle: [*Firmware 编译指南*],
+  subtitle: [基于 OpenWrt r46550 的固件编译与串口升级],
   doc-no: DOC_NO,
   hw-version: FW_VER,
-  hw-label: "固件版本",
+  hw-label: "固件基线",
   doc-version: DOC_VER,
-  date: "2023-09-26",
+  date: "2021-09-26",
   summary: [
-    本文档适用于 *#PRODUCT* 系列固件编译、配置与产物验证工作，汇总了开发环境要求、编译步骤、关键参数与故障排查要点。
+    本文档给出 *#PRODUCT* 系列产品的通用固件编译步骤，以及通过调试串口更新固件的方法。
+    SHT1UB 使用 Qualcomm Atheros AP147 配置，SHT1MB 使用 Atheros DB120 配置。
   ],
 )
 
@@ -37,268 +45,294 @@
 
 #pagebreak()
 
-= 文档目的
+= 修订记录
 
-== 适用范围
+#tbl(
+  ("版本", "日期", "变更说明", "作者"),
+  cols: col-4,
+  [1.0], [2021-09-26], [初始版本], [Ton],
+)
 
-本指南适用于 *#PRODUCT* 相关固件工程的编译、升级、验证与问题定位，覆盖开发环境准备、源码拉取、构建参数配置、镜像生成、烧录验证等关键环节。
+#pagebreak()
 
-== 编译目标
+= 概述
 
-*#PRODUCT* 目标是保证固件在指定平台与版本上可重复构建，并输出满足工程需求的可烧录镜像文件。所有编译操作应在同一代码分支、同一工具链版本及一致环境变量下执行，以避免产物差异。
+本文档给出 *#PRODUCT* 系列产品的通用固件编译指导，并给出通过调试串口更新固件的方法。
 
-== 主要术语
+固件版本基于 *OpenWrt r46550*。两款产品使用同一套源码，区别仅在 Target Profile：
+
+#spec-tbl(
+  [SHT1UB], [Qualcomm Atheros AP147 reference board],
+  [SHT1MB], [Atheros DB120 reference board],
+)
+
+= 适用人群
+
+本文档适用于具备一定 Linux 软件开发基础的正式用户。
+
+#pagebreak()
+
+= 编译环境搭建
+
+== 安装操作系统
+
+推荐使用 *Ubuntu 14.04.3 LTS*。操作系统安装请参照：
+
+#text(font: mono, size: 9pt)[http://www.ubuntu.com/download/desktop/install-ubuntu-desktop]
+
+== 安装编译依赖
+
+#cmd("sudo apt-get install gcc g++ binutils patch bzip2 flex bison make autoconf gettext texinfo unzip sharutils subversion libncurses5-dev ncurses-term zlib1g-dev git gawk libssl-dev")
+
+== 更新系统软件
+
+#cmd("sudo apt-get update")
+
+更新后重新启动。
+
+== 获取 OpenWrt 源码
+
+本文档将源码安装在 `/home/lics/code/` 目录下。切换到当前用户主目录后执行：
+
+#cmd("mkdir code
+cd code
+git clone https://git.openwrt.org/openwrt.git ers
+cd ers
+./scripts/feeds update -a
+./scripts/feeds install -a
+git checkout 367c4188921d77f5edb3dcfd148a59652fbfff37
+make menuconfig")
+
+进入 `menuconfig` 后，选择：
+
+*Advanced configuration options (for developers) → Toolchain Options → C library implementation → uClibc*
+
+#shot("toolchain-uclibc.png", [Toolchain Options 中选择 uClibc])
+
+退出并保存后，编辑内核版本：
+
+#cmd("vi target/linux/ar71xx/Makefile")
+
+将 `KERNEL_PATCHVER` 更改为 `3.18`：
+
+#shot("kernel-patchver.png", [将 KERNEL\_PATCHVER 改为 3.18])
+
+保存并退出后，OpenWrt 基本编译环境搭建完毕。
+
+#pagebreak()
+
+= 必要的修改
+
+编辑 `target/linux/ar71xx/image/Makefile`，将 `db120_mtdlayout` 修改为：
+
+#cmd("db120_mtdlayout=mtdparts=spi0.0:256k(u-boot)ro,64k(u-boot-env)ro,14528k(rootfs),1472k(kernel),64k(art),16000k@0x50000(firmware)")
+
+如下图：
+
+#shot("db120-mtdlayout.png", [修改 db120\_mtdlayout 分区表], max-height: 190pt)
+
+#pagebreak()
+
+= SHT1UB 固件生成
+
+切换至 `/home/lics/code/ers` 目录，运行：
+
+#cmd("make menuconfig")
+
+在 OpenWrt Configuration 界面中：
+
+#spec-tbl(
+  [Target System], [Atheros AR7xxx/AR9xxx],
+  [Target Profile], [Qualcomm Atheros AP147 reference board],
+)
+
+#shot("ap147-target-profile.png", [SHT1UB：选择 Qualcomm Atheros AP147])
+
+退出配置界面时，会提示 *Do you wish to save your new configuration?*，请选择 *Yes*：
+
+#shot("ap147-save-config.png", [退出 menuconfig 时保存配置])
+
+然后编译：
+
+#cmd("make V=s -j")
+
+`V=s` 表示输出详细调试信息。首次编译时间较长。当窗口出现以下提示时，表示编译完成：
+
+#cmd("make[2]: Leaving directory `/home/lics/code/ers'
+make[1]: Leaving directory `/home/lics/code/ers'")
+
+此时可在 `/home/lics/code/ers/bin/ar71xx-uClibc` 中看到镜像文件：
+
+#shot("ap147-output-images.png", [SHT1UB 编译产物目录], max-height: 150pt)
+
+#note[
+  编译过程中部分软件包可能无法直接下载，请自行获取后放入 `dl` 目录。
+]
+
+将以下两个文件复制到 Windows 主机（可通过 Samba 共享，配置方法请自行查阅）：
 
 #key-points(
-  [源码仓库：项目代码根目录，包含内核、驱动、应用、脚本及配置文件],
-  [交叉编译器：用于生成目标平台可执行文件的编译工具链],
-  [镜像：可直接烧录到设备的固件文件],
-  [烧录：将生成镜像写入设备存储器或 SPI / NAND / eMMC 等介质],
+  [`openwrt-ar71xx-generic-ap147-010-kernel.bin`],
+  [`openwrt-ar71xx-generic-ap147-010-rootfs-squashfs.bin`],
 )
 
 #pagebreak()
 
-= 编译环境要求
+= SHT1MB 固件生成
 
-== 基础环境
+切换至 `/home/lics/code/ers` 目录，运行：
 
-#spec-tbl(
-  [操作系统], [Ubuntu 18.04 / 20.04 LTS（推荐）],
-  [CPU], [x86_64 架构，建议 8 核以上],
-  [内存], [16 GB 及以上],
-  [磁盘空间], [至少 30 GB 可用空间],
-  [网络环境], [可访问代码托管平台及镜像源],
-  [开发工具], [git、make、gcc、python3、tar、unzip、patch],
-)
+#cmd("make menuconfig")
 
-== 推荐工具链
+在 OpenWrt Configuration 界面中：
 
 #spec-tbl(
-  [编译器], [GCC 7.5+ / LLVM 12+（按平台适配）],
-  [工具链类型], [交叉编译器 / 平台 SDK],
-  [版本控制], [Git 2.20+],
-  [脚本语言], [Python 3.8+],
-  [构建系统], [Make / CMake / Bazel（依具体工程）],
-  [辅助工具], [binutils、mkimage、srec_cat、dfu-util（如适用）],
+  [Target System], [Atheros AR7xxx/AR9xxx],
+  [Target Profile], [Atheros DB120 reference board],
 )
+
+#shot("db120-target-profile.png", [SHT1MB：选择 Atheros DB120])
+
+退出配置界面时，请选择 *Yes* 保存：
+
+#shot("db120-save-config.png", [退出 menuconfig 时保存配置])
+
+然后编译：
+
+#cmd("make V=s -j")
+
+首次编译时间较长。当窗口出现以下提示时，表示编译完成：
+
+#cmd("make[2]: Leaving directory `/home/lics/code/ers'
+make[1]: Leaving directory `/home/lics/code/ers'")
+
+此时可在 `/home/lics/code/ers/bin/ar71xx-uClibc` 中看到镜像文件：
+
+#shot("db120-output-images.png", [SHT1MB 编译产物目录], max-height: 150pt)
 
 #note[
-  对于不同平台，交叉编译器路径、目标架构、编译参数需与 BSP 配置保持一致，否则可能出现链接错误、功能异常或运行时崩溃。
+  编译过程中部分软件包可能无法直接下载，请自行获取后放入 `dl` 目录。
 ]
 
-== 环境检查
+将以下两个文件复制到 Windows 主机：
 
-执行下列命令确认工具链与环境正常：
-
-#raw(
-  block: true,
-  lang: "bash",
-  "uname -a\ncat /etc/os-release\nmake --version\ngcc --version\npython3 --version\ngit --version",
-)
-
-如果未出现预期版本信息，请先完成交叉工具链安装与环境变量配置。
-
-#pagebreak()
-
-= 源码获取与准备
-
-== 仓库拉取
-
-建议以规范分支方式获取源码：
-
-#raw(
-  block: true,
-  lang: "bash",
-  "git clone <repo-url>\ncd <repo-dir>\ngit checkout <release-branch>\ngit submodule update --init --recursive",
-)
-
-== 目录结构说明
-
-#spec-tbl(
-  [kernel/], [内核源码与平台补丁],
-  [drivers/], [底层驱动与平台适配代码],
-  [apps/], [应用层程序],
-  [configs/], [构建配置与板级配置],
-  [scripts/], [编译、打包、烧录脚本],
-  [out/], [输出目录，包含镜像与日志],
-  [toolchains/], [交叉编译器与 SDK],
-)
-
-== 配置文件准备
-
-在编译前确认以下文件存在且正确：
-
-+ `Makefile` 或顶层构建脚本
-+ `configs/*.defconfig` 或板级配置文件
-+ `toolchains/` 中的交叉编译器路径
-+ `scripts/flash.sh` 或烧录脚本
-
-#pagebreak()
-
-= 编译流程
-
-== 1. 配置目标平台
-
-进入源码目录后，执行目标平台配置命令：
-
-#raw(
-  block: true,
-  lang: "bash",
-  "make clean\nmake <board_name>_defconfig\n# 或者\nsource envsetup.sh\n./configure.sh <platform>",
-)
-
-#note[
-  若系统中存在多个平台配置，必须确认当前目标板型与所选配置一致，否则生成器件镜像可能无法正常运行。
-]
-
-== 2. 调整编译参数
-
-常见参数包括：
-
-#spec-tbl(
-  [ARCH], [目标架构，例如 arm / arm64 / x86],
-  [CROSS_COMPILE], [交叉编译器前缀],
-  [BOARD], [目标板型],
-  [CFG], [配置开关 / feature flag],
-  [IMAGE_TYPE], [镜像类型，例如: uImage / zImage / rootfs / fullimg],
-  [DEBUG], [调试符号开关],
-)
-
-可在环境变量或 Makefile 中设置：
-
-#raw(
-  block: true,
-  lang: "bash",
-  "export ARCH=arm\nexport CROSS_COMPILE=arm-linux-gnueabihf-\nexport BOARD=ers_board_v1\nmake -j$(nproc)",
-)
-
-== 3. 编译执行
-
-#raw(
-  block: true,
-  lang: "bash",
-  "make -j$(nproc) 2>&1 | tee build.log",
-)
-
-编译过程中会生成中间产物和最终镜像，建议保留完整日志，便于后续问题排查。
-
-== 4. 输出检查
-
-编译完成后，产物一般位于：
-
-#spec-tbl(
-  [out/], [编译产物总目录],
-  [uImage], [内核镜像],
-  [rootfs.tar.gz], [根文件系统],
-  [`*.bin`], [可烧录 binary 文件],
-  [`*.img`], [整包镜像],
-)
-
-#if COMPILE_FLOW_IMAGE != none {
-  plate-fig(
-    COMPILE_FLOW_IMAGE,
-    [编译流程示意图],
-    max-height: 180pt,
-  )
-}
-
-#pagebreak()
-
-= 镜像生成与校验
-
-== 产物说明
-
-编译完成后，通常需要确认以下文件已生成：
-
-#spec-tbl(
-  [bootloader], [Bootloader 镜像],
-  [kernel], [Linux 内核镜像],
-  [rootfs], [文件系统镜像],
-  [final.bin], [整包可烧录镜像],
-  [md5sum / sha256sum], [校验文件],
-)
-
-== 校验方式
-
-#raw(
-  block: true,
-  lang: "bash",
-  "ls -lh out/\nmd5sum out/*.img\nsha256sum out/*.img\nfile out/*.img",
-)
-
-#note[
-  若文件的大小、头信息或校验值异常，应立即回查编译参数、分支版本及平台配置，避免在非目标硬件上进行烧录测试。
-]
-
-#pagebreak()
-
-= 烧录与验证
-
-== 一般烧录流程
-
-#raw(
-  block: true,
-  lang: "bash",
-  "./scripts/flash.sh -f out/final.img\n# 或\n./scripts/flash.sh --board <board_name> --image out/final.img",
-)
-
-== 验证项
-
-#spec-tbl(
-  [启动日志], [确认 Bootloader 和 Kernel 正常启动],
-  [网络状态], [检查网口或无线网络是否正常],
-  [串口输出], [确保系统日志无异常报错],
-  [功能测试], [验证目标功能是否与需求一致],
-  [稳定性], [执行基础回归测试并检查异常重启],
-)
-
-== 常见注意事项
-
-+ 烧录前请确认目标硬件型号与配置一致
-+ 若涉及升级，建议先备份旧镜像
-+ 使用同一版本工具链避免编译差异
-+ 产物输出目录应保留日志和校验文件
-
-#pagebreak()
-
-= 常见问题与处理
-
-== 编译错误
-
-#spec-tbl(
-  [问题现象], [原因], [处理建议],
-  [找不到交叉编译器], [环境变量未设置或路径错误], [重新配置 CROSS_COMPILE 并校验 toolchain 路径],
-  [Makefile 配置错误], [板型或配置文件不匹配], [确认 defconfig 和 BOARD 参数],
-  [链接失败], [库版本或头文件不一致], [检查 SDK、依赖版本和补丁是否正确],
-  [内核编译失败], [配置项缺失或代码冲突], [清理编译产物并重新执行配置],
-)
-
-#warn[
-  在分支切换后，请执行 `make clean` 或删除旧输出目录，避免历史编译中间产物干扰当前构建。
-]
-
-== 运行问题
-
-#spec-tbl(
-  [问题现象], [可能原因], [建议动作],
-  [设备无法启动], [镜像不匹配或烧录失败], [重新校验镜像格式和烧录流程],
-  [串口输出异常], [配置项错误或调试接口未启用], [检查 console 配置与 pinmux],
-  [网络不可用], [驱动未加载或 DTS 配置不正确], [检查设备树和网络脚本],
-  [功能不稳定], [底层问题或性能开销过大], [核对日志并逐步回归测试],
+#key-points(
+  [`openwrt-ar71xx-generic-db120-kernel.bin`],
+  [`openwrt-ar71xx-generic-db120-rootfs-squashfs.bin`],
 )
 
 #pagebreak()
 
-= 版本记录
+= 使用源代码进行编译
+
+下载源代码，请联系我们获取链接地址。
+
+将 `ers_20170117.tar.gz` 移动至 `/home/lics/code` 目录后执行：
+
+#cmd("tar -zxvf ers_20170117.tar.gz
+cd ers
+make V=s -j")
+
+当窗口出现以下提示时，表示编译完成：
+
+#cmd("make[2]: Leaving directory `/home/lics/code/ers'
+make[1]: Leaving directory `/home/lics/code/ers'")
+
+此时可在 `/home/lics/code/ers/bin/ar71xx-uClibc` 中看到镜像文件。
+
+默认产物为 *SHT1UB* 镜像，将以下两个文件复制到 Windows 主机：
+
+#key-points(
+  [`openwrt-ar71xx-generic-ap147-010-kernel.bin`],
+  [`openwrt-ar71xx-generic-ap147-010-rootfs-squashfs.bin`],
+)
+
+如需生成 *SHT1MB* 固件，请运行 `make menuconfig`，将 Target System 选择为 *Atheros AR7xxx/AR9xxx*，Target Profile 选择为 *Atheros DB120 reference board*，退出并保存后再编译，然后将以下文件复制到 Windows 主机：
+
+#key-points(
+  [`openwrt-ar71xx-generic-db120-kernel.bin`],
+  [`openwrt-ar71xx-generic-db120-rootfs-squashfs.bin`],
+)
+
+#pagebreak()
+
+= 更新固件
+
+本章给出通过调试串口更新设备固件的方法。
+
+== 准备工作
+
+#key-points(
+  [SHT1MB / SHT1UB 设备及天线],
+  [24 V PoE 或电源适配器],
+  [网线若干],
+  [USB 转 TTL 串口调试板 1 块],
+  [Windows PC 1 台],
+  [TFTPD 软件（http://tftpd32.jounin.net/tftpd32\_download.html）],
+  [PuTTY 软件（请自行搜索下载）],
+)
+
+妥善连接设备及天线，并按顺序连接 UART 接口与 USB 转 TTL 串口调试板。
+
+*SHT1UB* UART 接口定义：
 
 #spec-tbl(
-  [Rev A], [2021-09-26], [初版发布，汇总编译流程、环境要求和常见问题], [工程团队],
+  [1], [3.3 V],
+  [2], [CPU RXD],
+  [3], [CPU TXD],
+  [4], [GND],
 )
+
+*SHT1MB* UART 接口定义：
+
+#spec-tbl(
+  [1], [CPU RXD],
+  [2], [CPU TXD],
+  [3], [GND],
+)
+
+== 配置串口
+
+运行 PuTTY，选择 Connection type 中的 *Serial*。Serial line 填写所用 PC 的串口号（可在 Windows 设备管理器中查看），本文档使用 COM4；Speed（波特率）填写 *115200*。点击 *Open* 开始运行：
+
+#shot("putty-serial.png", [PuTTY：Serial / COM4 / 115200], max-height: 200pt)
+
+== 配置 TFTP 服务器
+
+为 PC 增加 `192.168.2.1` 地址。
+
+运行 TFTPD，将 *Current Directory* 设置为第 5 / 6 / 7 章所得固件的目录，本文档中为 `C:\Users\lics\Desktop\ERS`；将 *Server interfaces* 设置为 `192.168.2.1`：
+
+#shot("tftpd-settings.png", [Tftpd64：目录与服务器地址], max-height: 190pt)
+
+点击 *Show Dir* 可查看当前服务器目录文件：
+
+#shot("tftpd-directory.png", [Tftpd64 目录中的 kernel / rootfs 镜像], max-height: 140pt)
+
+请确保 PC 防火墙处于关闭状态。在 Windows 7 中可通过：控制面板 → Windows 防火墙 → 打开或关闭 Windows 防火墙。
+
+== 进入 U-Boot 并烧录
+
+为设备加电。当串口出现 `Hit any key to stop autoboot` 时，敲击 *Esc* 键，输入密码 `zencheer` 进入 u-boot 命令行。此时可通过以下命令检查网络：
+
+#cmd("ping 192.168.2.1")
+
+如果串口出现 `host 192.168.2.1 is alive`，表示网络连接正常。如果出现 `ping failed; host 192.168.2.1 is not alive`，请检查网线连接以及 PC 防火墙是否关闭。
+
+网络正常后，在串口中输入：
+
+#cmd("run lk && run lf")
+
+当串口出现如下信息时，表示固件更新完成：
+
+#shot("putty-upgrade-complete.png", [U-Boot 通过 TFTP 写入 rootfs 完成])˚√
+
+此时输入 `re` 命令重启板卡即可。
 
 #v(1.5em)
 #hairline()
 #v(0.5em)
-#text(size: 8pt, fill: rgb("#949494"))[
-  本文档仅作为编译与验证参考，具体版本、平台与手册以实际工程代码及硬件资料为准。
-  #COMPANY 保留修订、完善和更新文档的权利。
+#text(size: 8pt, fill: faint)[
+  本文档仅作为编译与升级参考。工具链版本、源码提交与镜像文件名以实际工程为准。
+  #COMPANY 保留修订本文档的权利。
 ]
